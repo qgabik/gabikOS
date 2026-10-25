@@ -946,6 +946,11 @@ function subjectsHtml() {
 async function editSubject(id) {
   const s = subjectOf(id);
   if (!s) return;
+  /* An import invents a subject per code it finds, so a malformed row leaves
+     one you did not ask for — and there was no way to take it back out.
+     Its lessons go with it: a lesson pointing at a subject that is gone
+     draws as a blank cell. */
+  const held = lessons().filter(l => l.subjectId === id);
   const v = await openForm({
     title: `Subject · ${s.name}`, submitLabel: 'Save',
     fields: [
@@ -955,6 +960,26 @@ async function editSubject(id) {
       { name: 'teacher', label: 'Teacher', type: 'text', half: true, value: s.teacher },
       { name: 'room', label: 'Usual room', type: 'text', half: true, value: s.room },
     ],
+    extraFooter: `<button class="btn btn--danger btn--sm" data-act="del" type="button">Delete</button>`,
+    onMount: (_b, foot) => {
+      foot.querySelector('[data-act=del]').onclick = async () => {
+        qs('#modal').hidden = true;
+        const gone = await confirmDialog({
+          title: 'Delete subject?',
+          message: held.length
+            ? `“${s.name}” and its ${plural(held.length, 'lesson')} will be removed from your timetable.`
+            : `“${s.name}” will be removed.`,
+          confirmLabel: 'Delete', danger: true,
+        });
+        if (!gone) { qs('#modal').hidden = false; return; }
+        store.commit(st => {
+          st.subjects = st.subjects.filter(x => x.id !== id);
+          st.lessons = st.lessons.filter(l => l.subjectId !== id);
+        });
+        toast(held.length ? `Subject and ${plural(held.length, 'lesson')} removed` : 'Subject removed', 'ok');
+        render();
+      };
+    },
   });
   if (!v) return;
   store.update('subjects', id, v);

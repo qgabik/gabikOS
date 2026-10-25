@@ -282,6 +282,7 @@ eslint.config.mjs       no-undef, mostly — the one check a zero-build app cann
 tools/
   check-config.mjs      fails the build on a deploy file its host would reject
   check-layout.mjs      every screen at 393px and 320px, and every control under a thumb
+  check-forms.mjs       every field of every form, typed in and read back out
 ```
 
 Three checks worth running before pushing:
@@ -290,6 +291,7 @@ Three checks worth running before pushing:
 node tools/check-config.mjs     # the deploy files, shaped the way their hosts expect
 npx eslint js sw.js tools       # undefined names, dead code — no build step means nothing else looks
 node tools/check-layout.mjs     # every screen at 393px and 320px, every control under a thumb
+node tools/check-forms.mjs      # every field of every form, typed in and read back out
 ```
 
 Adding a module is one file — call `registerView()` with a `render()` that returns HTML and an

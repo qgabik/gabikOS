@@ -53,7 +53,12 @@ const taskFields = (t = {}) => [
 export async function newTask(preset = {}) {
   const v = await openForm({ title: 'New task', fields: taskFields(preset), submitLabel: 'Add task' });
   if (!v) return null;
-  const t = store.add('tasks', { ...v, priority: Number(v.priority), done: false, ...preset, title: v.title });
+  /* The preset fills the form in; the form is what is saved. It used to be
+     spread back over the answers afterwards, so the due date and the project
+     you chose were replaced by whatever the button happened to suggest —
+     every task got today's date however you set the picker. Anything the
+     form has no field for still comes through from the preset. */
+  const t = store.add('tasks', { ...preset, ...v, priority: Number(v.priority), done: false });
   toast('Task added', 'ok');
   render();
   return t;
@@ -80,19 +85,59 @@ export async function editTask(id) {
   render();
 }
 
+const projectFields = (pr = {}) => [
+  { name: 'name', label: 'Project name', type: 'text', required: true,
+    placeholder: 'e.g. Apartment move', value: pr.name },
+  { name: 'color', label: 'Colour', type: 'color', value: pr.color || '#7c5cff' },
+  { name: 'goal', label: 'What does done look like?', type: 'textarea', rows: 2, value: pr.goal },
+];
+
 export async function newProject() {
   const v = await openForm({
-    title: 'New project',
-    fields: [
-      { name: 'name', label: 'Project name', type: 'text', required: true, placeholder: 'e.g. Apartment move' },
-      { name: 'color', label: 'Colour', type: 'color', value: '#7c5cff' },
-      { name: 'goal', label: 'What does done look like?', type: 'textarea', rows: 2 },
-    ],
-    submitLabel: 'Create project',
+    title: 'New project', fields: projectFields(), submitLabel: 'Create project',
   });
   if (!v) return;
   store.add('projects', v);
   toast(`Project “${v.name}” created`, 'ok');
+  render();
+}
+
+/**
+ * A project could be made and never unmade: no rename, no delete, and every
+ * one you ever created stayed in the filter for good. The tasks inside it
+ * are not the project's to take — they lose the label and keep their place.
+ */
+export async function editProject(id) {
+  const pr = projectOf(id);
+  if (!pr) return;
+  const held = S().tasks.filter(t => t.projectId === id);
+  const v = await openForm({
+    title: `Project · ${pr.name}`, fields: projectFields(pr), values: pr, submitLabel: 'Save',
+    extraFooter: `<button class="btn btn--danger btn--sm" data-act="del" type="button">Delete</button>`,
+    onMount: (_b, foot) => {
+      foot.querySelector('[data-act=del]').onclick = async () => {
+        qs('#modal').hidden = true;
+        const gone = await confirmDialog({
+          title: 'Delete project?',
+          message: held.length
+            ? `“${pr.name}” will go. Its ${plural(held.length, 'task')} stay — they simply stop being in a project.`
+            : `“${pr.name}” will be removed.`,
+          confirmLabel: 'Delete', danger: true,
+        });
+        if (!gone) { qs('#modal').hidden = false; return; }
+        store.commit(st => {
+          st.projects = st.projects.filter(x => x.id !== id);
+          for (const t of st.tasks) if (t.projectId === id) t.projectId = '';
+        });
+        toast('Project deleted', 'ok');
+        navigate('tasks', { ...params(), project: '' });
+        render();
+      };
+    },
+  });
+  if (!v) return;
+  store.update('projects', id, v);
+  toast('Project updated', 'ok');
   render();
 }
 
@@ -176,7 +221,17 @@ registerView('tasks', {
       const f = params().filter || 'today';
       newTask({ due: f === 'today' ? today() : '', projectId: params().project || '' });
     });
-    on(root, 'click', '[data-new-project]', newProject);
+    /* One button, both jobs: make a project, or pick one to rename or remove.
+       Straight to the form when there is nothing to list yet. */
+    on(root, 'click', '[data-new-project]', e => {
+      const list = S().projects;
+      if (!list.length) return newProject();
+      contextMenu(e, [
+        { label: 'New project…', icon: 'plus', action: newProject },
+        '-',
+        ...list.map(pr => ({ label: pr.name, icon: 'folder', action: () => editProject(pr.id) })),
+      ]);
+    });
     on(root, 'click', '[data-toggle]', (e, el) => toggleTask(el.dataset.toggle));
     on(root, 'click', '[data-edit]', (e, el) => editTask(el.dataset.edit));
     on(root, 'click', '[data-f]', (e, el) => navigate('tasks', { ...params(), filter: el.dataset.f }));
