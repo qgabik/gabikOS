@@ -46,7 +46,6 @@ export async function healthRead(days = 7) {
   catch { return []; }
 }
 
-/** A tap that answers. Silently nothing on the web. */
 /**
  * Tell the app which theme is showing. Inside the app the status bar sits on
  * top of the page rather than above it, so it has to be told whether it is
@@ -58,6 +57,7 @@ export function setNativeTheme(mode, color) {
   try { bridge()?.theme?.(mode, color); } catch { /* not here, never mind */ }
 }
 
+/** A tap that answers. Silently nothing on the web. */
 export function haptic(kind = 'light') {
   try { bridge()?.haptic?.(kind); } catch { /* not here, never mind */ }
 }
