@@ -124,6 +124,11 @@ There is a real iOS app in [`ios/`](ios/), and it exists for one reason: **Safar
 access to HealthKit, and a native app just asks.** Everything else about it is the website you are
 already using — the same screens, the same data, bundled and running with no network at all.
 
+Three things it does that a browser tab cannot: **Health is simply readable**, with one tap instead of
+a Shortcut you assemble by hand; **a completed thing is felt**, not just shown, since checking a task
+off or closing a streak taps the Taptic Engine; and there is **no browser chrome**, so the app uses the
+whole screen and keeps its own header clear of the notch.
+
 **You cannot build it on this machine and neither can I** — an iOS app compiles only on macOS with
 Xcode. GitHub's macOS machines do it instead, free, because this repository is public.
 
