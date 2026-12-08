@@ -165,6 +165,24 @@ One honest caveat: a free Apple ID may not be permitted to grant the HealthKit e
 asks for it, and if signing strips it, it notices at runtime and says so rather than breaking — the
 Shortcut route in the section below still works as a fallback.
 
+### How a build proves itself
+
+Nobody on the building side of this repository owns an iPhone, so the macOS
+runner does more than compile. After producing the `.ipa` it installs the app in
+the Simulator and:
+
+- **launches it and waits for the app to draw**, then reads back the text that is
+  actually on screen — a screenshot only proves that pixels changed;
+- **opens it twice** and checks that something written to storage on the first run
+  is still there on the second. Everything this app owns lives in `localStorage`,
+  and "your tasks are gone every time you reopen it" is not a thing to discover on
+  your own phone. (This is why the bundle is served from `gabikos://app` and not
+  from `file://` — WebKit gives file URLs an opaque origin and will not reliably
+  keep storage for one.)
+
+The `.ipa` is only published if both pass. The launch screenshot is uploaded either
+way, so there is something to look at when it does not.
+
 ### Changing the app
 
 ```
