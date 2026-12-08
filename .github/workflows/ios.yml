@@ -151,15 +151,20 @@ jobs:
           cd ios
           # A screenshot only proves pixels changed. This is the page itself
           # reporting the text it rendered.
-          grep -q "GabikOS-render" render.log \
+          grep -q "GabikOS-render:" render.log \
             || { echo "the app never reported a render — it did not get that far"; exit 1; }
-          if grep -q "FAILED\|EMPTY" render.log; then
-            echo "the web view never drew the app. What was on the page instead:"
+          # Only the render line decides this; a page error that happens to say
+          # "FAILED" is not the web view failing to draw.
+          if grep "GabikOS-render:" render.log | grep -q "FAILED\|EMPTY"; then
+            echo "the web view never drew the app. What the page threw:"
+            grep "GabikOS-js" render.log || echo "  (nothing — it did not get as far as running)"
+            echo "What was on the page instead:"
             grep "GabikOS-render-body" render.log || echo "  (nothing reported)"
             exit 1
           fi
           # The dashboard greets you by name; nothing else in the app does.
-          grep -qiE "Good (morning|afternoon|evening)|Still up|Good night|Welcome to GabikOS|What should I call you" render.log \
+          grep "GabikOS-render:" render.log \
+            | grep -qiE "Good (morning|afternoon|evening)|Still up|Good night|Welcome to GabikOS|What should I call you" \
             || { echo "it rendered something, but not the app's own first screen"; exit 1; }
           echo "the app loaded and drew its first screen"
 

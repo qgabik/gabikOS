@@ -29,6 +29,28 @@
     haptic: (kind) => post('haptic', { kind: kind || 'light' }).catch(() => {}),
   });
 
+  /* Anything the page throws goes to the system log. On a phone that is what
+     Console.app shows; in the build's Simulator run it is the only way to find
+     out why a screen stayed blank, since there is no console to open. */
+  const say = (line) => {
+    try {
+      // Swallowed deliberately: an unhandled rejection here would be reported
+      // by this very function, round and round.
+      const sent = post('log', { line: String(line).slice(0, 400) });
+      if (sent && sent.catch) sent.catch(() => {});
+    } catch {}
+  };
+  addEventListener('error', (e) => {
+    // Capturing, because a module that fails to load fires its error on the
+    // element and never reaches a bubbling listener.
+    if (e.target && e.target !== window && e.target.src) return say('failed to load ' + e.target.src);
+    say('threw ' + (e.message || e.error) + ' at ' + (e.filename || '?') + ':' + (e.lineno || 0));
+  }, true);
+  addEventListener('unhandledrejection', (e) => {
+    const r = e.reason;
+    say('rejected ' + ((r && (r.stack || r.message)) || r));
+  });
+
   // Lets CSS and the Health screen tell at a glance where they are running.
   // This runs before the page is parsed, so on the very first tick there may
   // be no <html> yet to mark.

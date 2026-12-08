@@ -165,6 +165,12 @@ struct WebHost: UIViewRepresentable {
                         let samples = try await HealthBridge.shared.read(days: max(1, min(days, 400)))
                         replyHandler(["samples": samples], nil)
 
+                    case "log":
+                        // The page's own errors, so a blank screen can be
+                        // explained from the system log.
+                        NSLog("GabikOS-js: %@", (args["line"] as? String) ?? "")
+                        replyHandler(["ok": true], nil)
+
                     case "haptic":
                         Haptics.tap(args["kind"] as? String ?? "light")
                         replyHandler(["ok": true], nil)
