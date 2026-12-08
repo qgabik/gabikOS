@@ -118,6 +118,67 @@ blue, habits green, money gold — so the sidebar reads as a set of places rathe
 Under **Settings → Appearance** there is also a text-size slider (85–130%, scaling the whole interface)
 and compact / normal / roomy row spacing.
 
+## The iPhone app
+
+There is a real iOS app in [`ios/`](ios/), and it exists for one reason: **Safari gives a web page no
+access to HealthKit, and a native app just asks.** Everything else about it is the website you are
+already using — the same screens, the same data, bundled and running with no network at all.
+
+**You cannot build it on this machine and neither can I** — an iOS app compiles only on macOS with
+Xcode. GitHub's macOS machines do it instead, free, because this repository is public.
+
+### Getting it onto your phone
+
+1. **Download the build.** Open the repository's **Actions** tab → **Build the iPhone app (.ipa)** →
+   the most recent green run → **Artifacts** → `GabikOS-ipa`. That gives you a zip; inside is
+   `GabikOS.ipa`.
+2. **Install [AltStore](https://altstore.io)** on your computer and pair it with your iPhone, following
+   their instructions.
+3. **Open `GabikOS.ipa` with AltStore** (the **+** button in AltStore on the phone). It signs the app
+   with your own Apple ID as it installs — which is why the build here is left unsigned.
+
+The `.ipa` is unsigned on purpose. Signing needs *your* Apple ID, which only ever lives on your own
+machine; AltStore does that part.
+
+### What a free Apple ID costs you
+
+These are Apple's limits on free accounts, not this app's:
+
+| | |
+| --- | --- |
+| Apps per device | **3** sideloaded at a time |
+| How long it lasts | **7 days**, then AltStore has to refresh it |
+| Refreshing | Automatic while your phone and AltServer are on the same Wi-Fi |
+
+A paid Apple Developer account ($99/year) lifts the seven days to a year. Not worth it for one app.
+
+### Health
+
+Inside the app the Health screen says **Connect Apple Health**. Tap it once, allow the categories in
+Apple's own sheet, and that is the whole setup — no Shortcut, no key, no URL, no tap every morning.
+It reads steps, sleep, weight, resting heart rate, active energy and exercise minutes, fourteen days
+at a time, and **never writes anything back**.
+
+One honest caveat: a free Apple ID may not be permitted to grant the HealthKit entitlement. The app
+asks for it, and if signing strips it, it notices at runtime and says so rather than breaking — the
+Shortcut route in the section below still works as a fallback.
+
+### Changing the app
+
+```
+ios/project.yml                  the Xcode project, as something you can read
+ios/GabikOS/Sources/             four Swift files, about 400 lines in total
+  GabikOSApp.swift               the shell
+  WebHost.swift                  the web view and the bridge the page talks to
+  BundleScheme.swift             serves the bundled site from gabikos://app
+  HealthBridge.swift             HealthKit, read-only
+ios/GabikOS/Resources/bridge.js  what the page sees as window.GabikNative
+js/core/native.js                the web side of the same conversation
+```
+
+Push a change to `ios/` or to the site and the build runs again. Nothing is committed twice: the
+workflow copies the site into the app bundle, so the app's UI and the website are the same files.
+
 ## Apple Health
 
 **A website cannot read HealthKit.** Safari gives web pages no access to the Health app at all, and no

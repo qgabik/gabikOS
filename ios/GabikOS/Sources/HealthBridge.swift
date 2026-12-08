@@ -143,10 +143,11 @@ final class HealthBridge {
     /// sleep that ends on each morning.
     private func sleepByMorning(from: Date, to: Date) async throws -> [String: Night] {
         guard let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return [:] }
-        let asleep: Set<Int> = [
-            HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,   // 1
-            3, 4, 5,                                                    // core, deep, REM on iOS 16+
-        ]
+        // Raw values rather than the enum: Apple renamed case 1 from `asleep`
+        // to `asleepUnspecified` in iOS 16 and split sleep into stages, so
+        // naming either one picks a side. The numbers did not change.
+        //   0 in bed · 1 asleep · 2 awake · 3 core · 4 deep · 5 REM
+        let asleep: Set<Int> = [1, 3, 4, 5]
 
         let samples: [HKCategorySample] = try await withCheckedThrowingContinuation { c in
             let q = HKSampleQuery(
