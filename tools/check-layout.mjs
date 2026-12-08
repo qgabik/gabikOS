@@ -35,6 +35,14 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 
+/* GABIKOS_NATIVE=1 runs the same screens as the iPhone app sees them: marked
+   as native, and with the safe-area insets filled in. The app is handed the
+   whole screen, so its header is a status bar taller than the website's and
+   everything below starts lower — which is exactly the kind of change that
+   turns a panel with a fixed height into 60px of content nobody can reach. */
+const NATIVE = !!process.env.GABIKOS_NATIVE;
+const SA_TOP = 59, SA_BOTTOM = 34;
+
 let chromium;
 try { ({ chromium } = await import('playwright')); }
 catch {
@@ -49,6 +57,13 @@ const srv = createServer(async (req, res) => {
   try {
     const rel = decodeURIComponent(req.url.split('?')[0]);
     const file = join(ROOT, rel === '/' ? 'index.html' : rel.replace(/^\//, ''));
+    if (NATIVE && file.endsWith('shell.css')) {
+      const css = (await readFile(file, 'utf8'))
+        .replaceAll('env(safe-area-inset-top,0px)', 'var(--sa-top)')
+        .replaceAll('env(safe-area-inset-bottom,0px)', 'var(--sa-bottom)');
+      res.writeHead(200, { 'content-type': 'text/css' });
+      return res.end(`:root{--sa-top:${SA_TOP}px;--sa-bottom:${SA_BOTTOM}px}\n${css}`);
+    }
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
     res.end(body);
@@ -65,6 +80,16 @@ async function open(size) {
     viewport: size, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
   });
+  if (NATIVE) {
+    await ctx.addInitScript(() => {
+      const mark = () => { if (document.documentElement) document.documentElement.dataset.native = 'ios'; };
+      mark();
+      if (!document.documentElement) {
+        new MutationObserver((_, o) => { if (document.documentElement) { mark(); o.disconnect(); } })
+          .observe(document, { childList: true, subtree: true });
+      }
+    });
+  }
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   page.on('pageerror', e => problems.push(`page error: ${e.message}`));
@@ -188,4 +213,4 @@ if (problems.length) {
   console.error('Layout problems:\n' + problems.map(p => '  ✗ ' + p).join('\n'));
   process.exit(1);
 }
-console.log(`✓ ${SCREENS.length} screens fit 393, 360 and 320px with every label intact, and every control takes a thumb`);
+console.log(`✓ ${SCREENS.length} screens fit 393, 360 and 320px with every label intact, and every control takes a thumb${NATIVE ? ' — as the iPhone app sees them' : ''}`);

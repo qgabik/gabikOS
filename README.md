@@ -385,7 +385,8 @@ node tools/check-config.mjs     # the deploy files, shaped the way their hosts e
 npx eslint .                    # undefined names, dead code — no build step means nothing else looks
 node tools/check-layout.mjs     # every screen at 393px and 320px, every control under a thumb
 node tools/check-forms.mjs      # every field of every form, typed in and read back out
-node tools/check-native.mjs     # the app clears the notch, and a toast is felt
+node tools/check-native.mjs      # the app clears the notch, knows its theme, and a toast is felt
+GABIKOS_NATIVE=1 node tools/check-layout.mjs   # the same screens as the app sees them
 ```
 
 Adding a module is one file — call `registerView()` with a `render()` that returns HTML and an
