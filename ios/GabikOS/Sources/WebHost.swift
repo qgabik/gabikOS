@@ -51,15 +51,37 @@ struct WebHost: UIViewRepresentable {
         /// reads this line to decide whether the app works — a screenshot
         /// only proves that pixels changed.
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            webView.evaluateJavaScript(
-                "(document.querySelector('#view')?.innerText || '').replace(/\\s+/g,' ').slice(0,120)"
-            ) { result, error in
-                let what = (result as? String).flatMap { $0.isEmpty ? nil : $0 }
-                    ?? "EMPTY (\(error?.localizedDescription ?? "no text"))"
-                NSLog("GabikOS-render: %@", what)
-            }
+            // didFinish means the document arrived, not that the app has
+            // drawn: main.js is a module, so it runs after the document, and
+            // boot() is asynchronous on top of that. Asking at this instant
+            // always finds an empty screen. Wait for it to fill.
+            reportOnceDrawn(webView, triesLeft: 40)
             if ProcessInfo.processInfo.arguments.contains("--storage-check") {
                 Self.checkStorageSurvives(webView)
+            }
+        }
+
+        private func reportOnceDrawn(_ webView: WKWebView, triesLeft: Int) {
+            webView.evaluateJavaScript(
+                "(document.querySelector('#view')?.innerText || '').replace(/\\s+/g,' ').slice(0,120)"
+            ) { [weak self] result, _ in
+                let text = (result as? String) ?? ""
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    NSLog("GabikOS-render: %@", text)
+                    return
+                }
+                guard triesLeft > 0 else {
+                    NSLog("GabikOS-render: EMPTY (nothing drawn after waiting)")
+                    // Whatever is on the page instead is the useful part —
+                    // boot() puts its own failure there.
+                    webView.evaluateJavaScript("document.body.innerText.slice(0, 300)") { body, _ in
+                        NSLog("GabikOS-render-body: %@", (body as? String) ?? "nil")
+                    }
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    self?.reportOnceDrawn(webView, triesLeft: triesLeft - 1)
+                }
             }
         }
 
