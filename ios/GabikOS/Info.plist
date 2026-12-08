@@ -37,9 +37,12 @@
 
   <key>UIApplicationSupportsIndirectInputEvents</key>
   <true/>
+  <!-- armv7 is the old Xcode template's value and names a 32-bit CPU no
+       iPhone has had since the 5s. Declaring it required on an arm64-only
+       binary is a way to be told the app is not compatible. -->
   <key>UIRequiredDeviceCapabilities</key>
   <array>
-    <string>armv7</string>
+    <string>arm64</string>
   </array>
   <key>UISupportedInterfaceOrientations</key>
   <array>

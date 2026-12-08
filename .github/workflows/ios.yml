@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write        # to attach the .ipa to the "latest" release
 
 jobs:
   ipa:
@@ -115,16 +115,35 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build-sim/Build/Products/Release-iphonesimulator/GabikOS.app
+
+          # The app says in the system log what the web view actually put on
+          # screen, so catch the log while it starts.
+          xcrun simctl spawn "$UDID" log stream --style compact \
+            --predicate 'eventMessage CONTAINS "GabikOS-render"' > render.log 2>&1 &
+          LOGGER=$!
           xcrun simctl launch "$UDID" cz.gabik.gabikos
-          sleep 12
+          sleep 15
           xcrun simctl io "$UDID" screenshot launched.png
+          kill "$LOGGER" 2>/dev/null || true
           xcrun simctl shutdown "$UDID" || true
           ls -lh launched.png
+          echo "── what the app said it drew ──"
+          cat render.log || true
 
-      - name: Check it actually drew the app
+      - name: Check it drew the app, not a blank screen
         run: |
-          python3 -m pip install --quiet --disable-pip-version-check pillow
-          python3 ios/ci/check-screenshot.py ios/launched.png
+          set -euo pipefail
+          cd ios
+          # A screenshot only proves pixels changed. This is the page itself
+          # reporting the text it rendered.
+          grep -q "GabikOS-render" render.log \
+            || { echo "the app never reported a render — it did not get that far"; exit 1; }
+          grep -q "FAILED\|EMPTY" render.log \
+            && { echo "the web view failed to load the bundled app"; exit 1; }
+          # The dashboard greets you by name; nothing else in the app does.
+          grep -qiE "Good (morning|afternoon|evening)|Still up|Good night|Welcome to GabikOS|What should I call you" render.log \
+            || { echo "it rendered something, but not the app's own first screen"; exit 1; }
+          echo "the app loaded and drew its first screen"
 
       - name: Upload the screenshot
         uses: actions/upload-artifact@v4
@@ -133,3 +152,22 @@ jobs:
           name: GabikOS-launch-screenshot
           path: ios/launched.png
           if-no-files-found: warn
+
+      # An artifact can only be downloaded by someone signed in to GitHub,
+      # which means a computer. A release asset is a plain link, so the .ipa
+      # can be fetched in Safari on the phone and handed straight to AltStore.
+      # Only a build that launched in the Simulator gets this far.
+      - name: Publish it where a phone can reach it
+        if: github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd ios
+          gh release view latest >/dev/null 2>&1 || gh release create latest \
+            --title "GabikOS for iPhone — latest build" \
+            --prerelease \
+            --notes "Unsigned .ipa, rebuilt from the newest commit. Open it with AltStore, which signs it with your own Apple ID. A free Apple ID allows three sideloaded apps and needs AltStore to refresh them every seven days."
+          gh release upload latest GabikOS.ipa --clobber
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest"
+

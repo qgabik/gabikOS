@@ -46,6 +46,28 @@ struct WebHost: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
         weak var web: WKWebView?
 
+        /// Says, in the system log, what the page actually put on screen.
+        /// Nobody building this owns an iPhone, so the Simulator run in CI
+        /// reads this line to decide whether the app works — a screenshot
+        /// only proves that pixels changed.
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.evaluateJavaScript(
+                "(document.querySelector('#view')?.innerText || '').replace(/\\s+/g,' ').slice(0,120)"
+            ) { result, error in
+                let what = (result as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? "EMPTY (\(error?.localizedDescription ?? "no text"))"
+                NSLog("GabikOS-render: %@", what)
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            NSLog("GabikOS-render: FAILED %@", error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            NSLog("GabikOS-render: FAILED to start %@", error.localizedDescription)
+        }
+
         /// A link to somewhere else belongs in Safari, not inside the app.
         func webView(_ webView: WKWebView,
                      decidePolicyFor action: WKNavigationAction,

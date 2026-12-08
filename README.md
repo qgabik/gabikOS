@@ -129,9 +129,11 @@ Xcode. GitHub's macOS machines do it instead, free, because this repository is p
 
 ### Getting it onto your phone
 
-1. **Download the build.** Open the repository's **Actions** tab → **Build the iPhone app (.ipa)** →
-   the most recent green run → **Artifacts** → `GabikOS-ipa`. That gives you a zip; inside is
-   `GabikOS.ipa`.
+1. **Download the build** — on the phone itself, from
+   **[the latest release](https://github.com/qgabik/gabikOS/releases/latest)**. It is rebuilt from the
+   newest commit every time anything changes, and only published if the app actually launched in the
+   Simulator first. (The same file is on every green run under **Actions → Artifacts**, if you would
+   rather have it from there.)
 2. **Install [AltStore](https://altstore.io)** on your computer and pair it with your iPhone, following
    their instructions.
 3. **Open `GabikOS.ipa` with AltStore** (the **+** button in AltStore on the phone). It signs the app
