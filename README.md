@@ -179,9 +179,16 @@ the Simulator and:
   your own phone. (This is why the bundle is served from `gabikos://app` and not
   from `file://` — WebKit gives file URLs an opaque origin and will not reliably
   keep storage for one.)
+- **measures where the header sits**, because the app gives the page the entire
+  screen, status bar included, and relies on the stylesheet to stay out of the way.
+  Those rules were written for a site installed to the home screen, and a web view
+  never reports itself as one, so they have to be aimed at the app too. A zero here
+  means the header is under the clock.
 
-The `.ipa` is only published if both pass. The launch screenshot is uploaded either
-way, so there is something to look at when it does not.
+The `.ipa` is only published if all three pass. The launch screenshot is uploaded
+either way, so there is something to look at when it does not. Whatever the page
+throws goes to the system log as well, which is the only way to find out why a
+screen stayed blank — there is no console to open on a phone.
 
 ### Changing the app
 
@@ -364,15 +371,17 @@ tools/
   check-config.mjs      fails the build on a deploy file its host would reject
   check-layout.mjs      every screen at 393px and 320px, and every control under a thumb
   check-forms.mjs       every field of every form, typed in and read back out
+  check-native.mjs      what only the iPhone app does: the notch, and the taps
 ```
 
-Three checks worth running before pushing:
+Worth running before pushing:
 
 ```
 node tools/check-config.mjs     # the deploy files, shaped the way their hosts expect
-npx eslint js sw.js tools       # undefined names, dead code — no build step means nothing else looks
+npx eslint .                    # undefined names, dead code — no build step means nothing else looks
 node tools/check-layout.mjs     # every screen at 393px and 320px, every control under a thumb
 node tools/check-forms.mjs      # every field of every form, typed in and read back out
+node tools/check-native.mjs     # the app clears the notch, and a toast is felt
 ```
 
 Adding a module is one file — call `registerView()` with a `render()` that returns HTML and an

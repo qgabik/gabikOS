@@ -215,6 +215,27 @@ kbd{font-family:var(--font);font-size:0.65625rem;font-weight:600;padding:2px 5.5
   .toasts{bottom:calc(22px + env(safe-area-inset-bottom,0px))}
 }
 
+/* The sideloaded app needs exactly the same insets, and cannot ask for them
+   the same way: a WKWebView reports display-mode: browser and there is no API
+   to change that, so every rule above would be skipped — while the app hands
+   the page the whole screen, notch included. The injected bridge marks the
+   root element before the page is parsed, and these pick it up.
+
+   Written out again rather than folded into shared variables, because a
+   browser tab must not be able to reach them: nothing in a browser ever sets
+   data-native. The rules below that repeat a value from a width breakpoint
+   are scoped to the same widths, so the app lays out identically to a phone
+   that installed the site to its home screen. */
+:root[data-native] .topbar{height:calc(var(--topbar-h) + env(safe-area-inset-top,0px));
+  padding-top:env(safe-area-inset-top,0px)}
+:root[data-native] .sidebar__head{padding-top:calc(16px + env(safe-area-inset-top,0px))}
+@media (min-width:1001px){
+  :root[data-native] .sidebar__foot{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+  :root[data-native] .view{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+  :root[data-native] .focus-hud{bottom:calc(22px + env(safe-area-inset-bottom,0px))}
+  :root[data-native] .toasts{bottom:calc(22px + env(safe-area-inset-bottom,0px))}
+}
+
 /* ─── Bottom tab bar (phones) ─────────────────────────────────────
    The common destinations within thumb reach, so switching module is
    one tap instead of hamburger → drawer → tap.
@@ -267,4 +288,7 @@ kbd{font-family:var(--font);font-size:0.65625rem;font-weight:600;padding:2px 5.5
 }
 @media (display-mode:standalone) and (max-width:1000px){
   .tabbar{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 2px)}
+}
+@media (max-width:1000px){
+  :root[data-native] .tabbar{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 2px)}
 }

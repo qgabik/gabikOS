@@ -68,6 +68,7 @@ struct WebHost: UIViewRepresentable {
                 let text = (result as? String) ?? ""
                 if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     NSLog("GabikOS-render: %@", text)
+                    Self.reportInsets(webView)
                     return
                 }
                 guard triesLeft > 0 else {
@@ -82,6 +83,26 @@ struct WebHost: UIViewRepresentable {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     self?.reportOnceDrawn(webView, triesLeft: triesLeft - 1)
                 }
+            }
+        }
+
+        /// The app hands the page the whole screen, notch included, on the
+        /// understanding that the page keeps itself clear of it. That only
+        /// works if the stylesheet knows it is running here: a web view
+        /// reports display-mode: browser, so the rules a home-screen install
+        /// would get are skipped. A zero here means the header is sitting
+        /// under the clock.
+        private static func reportInsets(_ webView: WKWebView) {
+            let js = """
+            (() => {
+              const bar = document.querySelector('.topbar');
+              const tab = document.querySelector('.tabbar');
+              return 'top=' + (bar ? getComputedStyle(bar).paddingTop : 'no topbar')
+                   + ' bottom=' + (tab ? getComputedStyle(tab).paddingBottom : 'no tabbar');
+            })()
+            """
+            webView.evaluateJavaScript(js) { result, _ in
+                NSLog("GabikOS-inset: %@", (result as? String) ?? "unknown")
             }
         }
 

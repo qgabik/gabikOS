@@ -1,0 +1,191 @@
+name: Build the iPhone app on one machine
+
+# The steps themselves, so the caller can run them on an Apple silicon
+# runner or an Intel one without the whole thing being written out twice.
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: The GitHub-hosted macOS runner label to build on.
+        required: true
+        type: string
+      artifact:
+        description: What to call the uploaded .ipa, so two machines do not collide.
+        required: true
+        type: string
+
+jobs:
+  ipa:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode on the runner
+        run: |
+          ls /Applications | grep -i '^Xcode' || true
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+          echo "SDKs:" && xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Put the web app inside the app bundle
+        # One source of truth: the site in this repository is the app's UI.
+        # Copied in at build time rather than committed twice.
+        run: |
+          set -euo pipefail
+          DEST=ios/GabikOS/Web
+          rm -rf "$DEST" && mkdir -p "$DEST"
+          cp index.html manifest.webmanifest "$DEST"/
+          cp -R js styles fonts icons "$DEST"/
+          # The service worker is for the website; inside the app every file
+          # is already on the device and a worker would only add a way to go stale.
+          rm -f "$DEST/sw.js"
+          echo "bundled $(find "$DEST" -type f | wc -l | tr -d ' ') files"
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd ios
+          xcodebuild \
+            -project GabikOS.xcodeproj \
+            -scheme GabikOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Wrap it as an .ipa
+        # An .ipa is a zip with the .app inside a folder called Payload.
+        run: |
+          set -euo pipefail
+          cd ios
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
+          test -n "$APP" || { echo "no .app was produced"; exit 1; }
+          echo "built $APP"
+          rm -rf payload && mkdir -p payload/Payload
+          cp -R "$APP" payload/Payload/
+          # Sanity: the web app has to be in there, or the thing opens blank.
+          test -f "payload/Payload/$(basename "$APP")/Web/index.html" \
+            || { echo "the bundle has no Web/index.html"; exit 1; }
+          test -f "payload/Payload/$(basename "$APP")/Web/js/main.js" \
+            || { echo "the bundle has no Web/js/main.js"; exit 1; }
+          cd payload && zip -qry ../GabikOS.ipa Payload
+          cd .. && ls -lh GabikOS.ipa
+
+      - name: Upload it
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: ios/GabikOS.ipa
+          if-no-files-found: error
+          retention-days: 90
+
+      # Building is not the same as working. Nobody here owns an iPhone, so
+      # the runner opens the app in the Simulator and photographs it: if the
+      # bundle is wrong, or the page cannot load, this is where it shows.
+      - name: Open it in the Simulator
+        run: |
+          set -euo pipefail
+          cd ios
+          xcodebuild \
+            -project GabikOS.xcodeproj -scheme GabikOS -configuration Release \
+            -sdk iphonesimulator -derivedDataPath build-sim \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+
+          UDID="$(xcrun simctl list devices available -j | python3 ci/pick-simulator.py)"
+          echo "simulator $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build-sim/Build/Products/Release-iphonesimulator/GabikOS.app
+
+          # The app says in the system log what the web view actually put on
+          # screen, so catch the log while it starts.
+          xcrun simctl spawn "$UDID" log stream --style compact \
+            --predicate 'eventMessage CONTAINS "GabikOS-"' > render.log 2>&1 &
+          LOGGER=$!
+
+          # Twice, with the storage flag: everything this app owns lives in
+          # localStorage, so whether it survives a relaunch is the difference
+          # between an app and a toy. First run writes, second run reads.
+          xcrun simctl launch "$UDID" cz.gabik.gabikos --storage-check
+          sleep 25
+          xcrun simctl io "$UDID" screenshot launched.png
+          xcrun simctl terminate "$UDID" cz.gabik.gabikos || true
+          sleep 2
+          xcrun simctl launch "$UDID" cz.gabik.gabikos --storage-check
+          sleep 20
+
+          kill "$LOGGER" 2>/dev/null || true
+          xcrun simctl shutdown "$UDID" || true
+          ls -lh launched.png
+          echo "── what the app said ──"
+          cat render.log || true
+
+      - name: Check it drew the app, not a blank screen
+        run: |
+          set -euo pipefail
+          cd ios
+          # A screenshot only proves pixels changed. This is the page itself
+          # reporting the text it rendered.
+          grep -q "GabikOS-render:" render.log \
+            || { echo "the app never reported a render — it did not get that far"; exit 1; }
+          # Only the render line decides this; a page error that happens to say
+          # "FAILED" is not the web view failing to draw.
+          if grep "GabikOS-render:" render.log | grep -q "FAILED\|EMPTY"; then
+            echo "the web view never drew the app. What the page threw:"
+            grep "GabikOS-js" render.log || echo "  (nothing — it did not get as far as running)"
+            echo "What was on the page instead:"
+            grep "GabikOS-render-body" render.log || echo "  (nothing reported)"
+            exit 1
+          fi
+          # The dashboard greets you by name; nothing else in the app does.
+          grep "GabikOS-render:" render.log \
+            | grep -qiE "Good (morning|afternoon|evening)|Still up|Good night|Welcome to GabikOS|What should I call you" \
+            || { echo "it rendered something, but not the app's own first screen"; exit 1; }
+          echo "the app loaded and drew its first screen"
+
+      - name: Check it keeps clear of the notch
+        run: |
+          set -euo pipefail
+          cd ios
+          # The app gives the page the whole screen, status bar included, and
+          # relies on the stylesheet to stay out of the way. A web view does
+          # not report itself as an installed app, so the rules that do that
+          # have to be aimed at it specifically — and if they ever stop
+          # matching, this is 0px and the header sits under the clock.
+          LINE="$(grep -m1 'GabikOS-inset:' render.log || true)"
+          test -n "$LINE" || { echo "the app never reported its insets"; exit 1; }
+          echo "$LINE"
+          TOP="$(echo "$LINE" | sed -n 's/.*top=\([0-9.]*\)px.*/\1/p')"
+          test -n "$TOP" || { echo "could not read a top inset out of that"; exit 1; }
+          python3 -c "import sys; v=float('$TOP'); sys.exit(0 if v > 0 else 'the header is under the status bar (top=0px)')"
+          echo "the header clears the status bar by ${TOP}px"
+
+      - name: Check your data survives closing the app
+        run: |
+          set -euo pipefail
+          cd ios
+          grep -q "GabikOS-storage: FIRST-RUN" render.log \
+            || { echo "the first run never reported on storage"; exit 1; }
+          grep -q "GabikOS-storage: SURVIVED:written" render.log \
+            || { echo "localStorage did not survive a relaunch — everything the app saves would be lost each time"; \
+                 grep "GabikOS-storage" render.log || true; exit 1; }
+          echo "what the app saves is still there after it is closed and reopened"
+
+      - name: Upload the screenshot
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GabikOS-launch-screenshot-${{ inputs.artifact }}
+          path: ios/launched.png
+          if-no-files-found: warn
