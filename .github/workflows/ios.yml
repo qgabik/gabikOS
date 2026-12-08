@@ -22,6 +22,12 @@ on:
 permissions:
   contents: write        # to attach the .ipa to the "latest" release
 
+# macOS runners queue, and a superseded build is only going to produce an
+# .ipa nobody wants. Keep the newest.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ipa:
     runs-on: macos-15
@@ -119,15 +125,24 @@ jobs:
           # The app says in the system log what the web view actually put on
           # screen, so catch the log while it starts.
           xcrun simctl spawn "$UDID" log stream --style compact \
-            --predicate 'eventMessage CONTAINS "GabikOS-render"' > render.log 2>&1 &
+            --predicate 'eventMessage CONTAINS "GabikOS-"' > render.log 2>&1 &
           LOGGER=$!
-          xcrun simctl launch "$UDID" cz.gabik.gabikos
+
+          # Twice, with the storage flag: everything this app owns lives in
+          # localStorage, so whether it survives a relaunch is the difference
+          # between an app and a toy. First run writes, second run reads.
+          xcrun simctl launch "$UDID" cz.gabik.gabikos --storage-check
           sleep 15
           xcrun simctl io "$UDID" screenshot launched.png
+          xcrun simctl terminate "$UDID" cz.gabik.gabikos || true
+          sleep 2
+          xcrun simctl launch "$UDID" cz.gabik.gabikos --storage-check
+          sleep 10
+
           kill "$LOGGER" 2>/dev/null || true
           xcrun simctl shutdown "$UDID" || true
           ls -lh launched.png
-          echo "── what the app said it drew ──"
+          echo "── what the app said ──"
           cat render.log || true
 
       - name: Check it drew the app, not a blank screen
@@ -144,6 +159,17 @@ jobs:
           grep -qiE "Good (morning|afternoon|evening)|Still up|Good night|Welcome to GabikOS|What should I call you" render.log \
             || { echo "it rendered something, but not the app's own first screen"; exit 1; }
           echo "the app loaded and drew its first screen"
+
+      - name: Check your data survives closing the app
+        run: |
+          set -euo pipefail
+          cd ios
+          grep -q "GabikOS-storage: FIRST-RUN" render.log \
+            || { echo "the first run never reported on storage"; exit 1; }
+          grep -q "GabikOS-storage: SURVIVED:written" render.log \
+            || { echo "localStorage did not survive a relaunch — everything the app saves would be lost each time"; \
+                 grep "GabikOS-storage" render.log || true; exit 1; }
+          echo "what the app saves is still there after it is closed and reopened"
 
       - name: Upload the screenshot
         uses: actions/upload-artifact@v4

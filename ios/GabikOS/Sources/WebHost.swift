@@ -58,6 +58,31 @@ struct WebHost: UIViewRepresentable {
                     ?? "EMPTY (\(error?.localizedDescription ?? "no text"))"
                 NSLog("GabikOS-render: %@", what)
             }
+            if ProcessInfo.processInfo.arguments.contains("--storage-check") {
+                Self.checkStorageSurvives(webView)
+            }
+        }
+
+        /// Everything this app owns lives in localStorage, and whether that
+        /// survives a relaunch depends on the page having a real origin —
+        /// which is the whole reason the bundle is served from a scheme
+        /// rather than from file://. Too important to assume: the build runs
+        /// the app twice with this flag and compares the two answers.
+        private static func checkStorageSurvives(_ webView: WKWebView) {
+            let js = """
+            (() => {
+              try {
+                const k = 'gabikos:ci-storage';
+                const was = localStorage.getItem(k);
+                localStorage.setItem(k, 'written');
+                return was === null ? 'FIRST-RUN' : 'SURVIVED:' + was;
+              } catch (e) { return 'THREW:' + e.message; }
+            })()
+            """
+            webView.evaluateJavaScript(js) { result, error in
+                NSLog("GabikOS-storage: %@",
+                      (result as? String) ?? "FAILED \(error?.localizedDescription ?? "")")
+            }
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
