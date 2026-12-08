@@ -6,6 +6,7 @@ import { esc, uid } from './util.js';
 import { currentView, getView } from './router.js';
 import { hueFor } from './theme.js';
 import { settings } from './store.js';
+import { haptic } from './native.js';
 
 /* ─── DOM ─── */
 export const qs  = (sel, root = document) => root.querySelector(sel);
@@ -35,6 +36,11 @@ export function on(root, type, sel, fn) {
 const toastHost = () => qs('#toasts');
 export function toast(message, type = 'ok', { action, onAction, duration = 3200 } = {}) {
   const icons = { ok: 'check', bad: 'alert', info: 'info', warn: 'alert' };
+  /* Inside the app, a toast is also felt. Every moment worth telling you about
+     already comes through here — a task checked off, a habit streak, a thing
+     saved or deleted — so this is the one place that needs to know. Nothing
+     happens in a browser. */
+  haptic({ ok: 'success', bad: 'error', warn: 'warning' }[type] || 'light');
   const node = h(`
     <div class="toast toast--${type}" role="status">
       <span class="toast__ic">${icon(icons[type] || 'info')}</span>
