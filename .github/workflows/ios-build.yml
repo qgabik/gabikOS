@@ -171,6 +171,14 @@ jobs:
           python3 -c "import sys; v=float('$TOP'); sys.exit(0 if v > 0 else 'the header is under the status bar (top=0px)')"
           echo "the header clears the status bar by ${TOP}px"
 
+          # And the app has to have been told which theme is showing, or the
+          # status bar keeps whatever style it started with — white text, on
+          # the two light themes white text on near-white.
+          grep -q "GabikOS-theme: dark" render.log \
+            || { echo "the page never told the app its theme"; \
+                 grep "GabikOS-theme" render.log || true; exit 1; }
+          echo "and the app knows which theme it is drawing under"
+
       - name: Check your data survives closing the app
         run: |
           set -euo pipefail

@@ -7,6 +7,7 @@
    short of the ~19:1 glare of #fff on #000.
    ═══════════════════════════════════════════════════════════════ */
 import { store, settings } from './store.js';
+import { setNativeTheme } from './native.js';
 
 export const THEMES = [
   { id: 'midnight', name: 'Midnight', mode: 'dark',  swatch: ['#12141c', '#1b1f2b'],
@@ -98,6 +99,7 @@ export function applyTheme() {
   root.style.setProperty('--ui-scale', s.textScale || 1);
 
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', ground);
+  setNativeTheme(theme.mode, ground);
 }
 
 /** Cycle to the next theme of the opposite mode — what the topbar button does. */

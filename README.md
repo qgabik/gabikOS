@@ -183,9 +183,13 @@ the Simulator and:
   screen, status bar included, and relies on the stylesheet to stay out of the way.
   Those rules were written for a site installed to the home screen, and a web view
   never reports itself as one, so they have to be aimed at the app too. A zero here
-  means the header is under the clock.
+  means the header is under the clock;
+- **checks the page told the app which theme it is drawing under**, because the
+  status bar is drawn on top of the page rather than above it. Two of the six
+  themes are light, and a status bar stuck on white text would put the clock
+  and the battery on near-white.
 
-The `.ipa` is only published if all three pass. The launch screenshot is uploaded
+The `.ipa` is only published if all four pass. The launch screenshot is uploaded
 either way, so there is something to look at when it does not. Whatever the page
 throws goes to the system log as well, which is the only way to find out why a
 screen stayed blank — there is no console to open on a phone.

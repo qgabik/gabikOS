@@ -16,7 +16,13 @@
       actual numbers, which makes both the cascade and the width
       scoping measurable: a rule that is not applying reads as 0.
 
-   2. Do the taps reach the bridge?
+   2. Does the app get told which theme is showing?
+      The status bar is drawn on top of the page, not above it, so the app
+      has to be told whether it is sitting on something light or dark. Get
+      that wrong and the clock is white on white the moment one of the two
+      light themes is picked. Checked on boot and across a theme change.
+
+   3. Do the taps reach the bridge?
       Inside the app a toast is also felt. This stands a stub in for
       window.GabikNative and checks that checking a task off and
       completing a habit each send exactly one tap — and that a browser
@@ -83,6 +89,7 @@ async function open({ native, width, height, seed }) {
     // Precisely what ios/GabikOS/Resources/bridge.js does, at the same moment.
     await ctx.addInitScript(() => {
       window.__taps = [];
+      window.__themes = [];
       window.GabikNative = Object.freeze({
         platform: 'ios', version: 1,
         health: Object.freeze({
@@ -91,6 +98,7 @@ async function open({ native, width, height, seed }) {
           read: () => Promise.resolve([]),
         }),
         haptic: (kind) => { window.__taps.push(kind); return Promise.resolve(); },
+        theme: (mode, color) => { window.__themes.push(`${mode} ${color}`); return Promise.resolve(); },
       });
       const mark = () => { if (document.documentElement) document.documentElement.dataset.native = 'ios'; };
       mark();
@@ -146,7 +154,35 @@ const want = (what, got, expected) => {
   await web.ctx.close(); await app.ctx.close(); await wide.ctx.close();
 }
 
-/* ─── 2. the taps ─── */
+/* ─── 2. the theme ─── */
+{
+  const app = await open({ native: true, width: 390, height: 844 });
+  await app.page.goto(URL_, { waitUntil: 'load' });
+  await app.page.waitForTimeout(1500);
+  const onBoot = await app.page.evaluate(() => window.__themes.slice());
+  if (!onBoot.length) problems.push('the app is never told which theme is showing');
+
+  // Switching to a light theme has to reach the app, or the status bar stays
+  // white-on-white until the next launch.
+  const after = await app.page.evaluate(async () => {
+    window.__themes.length = 0;
+    const { setTheme } = await import('./js/core/theme.js');
+    setTheme('daylight');
+    return window.__themes.slice();
+  });
+  if (!after.some(t => t.startsWith('light '))) {
+    problems.push(`switching to a light theme should tell the app so, it said ${JSON.stringify(after)}`);
+  }
+  const meta = await app.page.evaluate(() => document.querySelector('meta[name=theme-color]')?.content);
+  if (after[0] && !after[0].endsWith(meta)) {
+    problems.push(`the colour the app was told (${after[0]}) is not the page's own theme-color (${meta})`);
+  }
+
+  console.log(`  theme     on boot ${JSON.stringify(onBoot[0] || null)}  ·  after switching ${JSON.stringify(after[0] || null)}`);
+  await app.ctx.close();
+}
+
+/* ─── 3. the taps ─── */
 {
   const seed = JSON.stringify({
     profile: { name: 'Gabik', tagline: '', onboarded: true },

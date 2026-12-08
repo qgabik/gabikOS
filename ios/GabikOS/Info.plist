@@ -58,11 +58,12 @@
     <string>UIInterfaceOrientationLandscapeRight</string>
   </array>
 
-  <!-- The app's own themes decide the colours; the status bar follows them. -->
+  <!-- The app's own themes decide the colours, and the status bar follows
+       them: the page reports its mode through the bridge and SwiftUI sets the
+       colour scheme from it. Pinning a style here instead would leave the
+       clock white on the two light themes. -->
   <key>UIViewControllerBasedStatusBarAppearance</key>
-  <false/>
-  <key>UIStatusBarStyle</key>
-  <string>UIStatusBarStyleLightContent</string>
+  <true/>
 
   <!-- Saves being asked about export compliance; the app ships no cryptography. -->
   <key>ITSAppUsesNonExemptEncryption</key>

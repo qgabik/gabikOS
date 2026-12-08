@@ -27,6 +27,9 @@
     }),
 
     haptic: (kind) => post('haptic', { kind: kind || 'light' }).catch(() => {}),
+
+    /** Which theme is showing, so the status bar and the window match it. */
+    theme: (mode, color) => post('theme', { mode, color }).catch(() => {}),
   });
 
   /* Anything the page throws goes to the system log. On a phone that is what

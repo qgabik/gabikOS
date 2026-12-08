@@ -29,7 +29,9 @@ struct WebHost: UIViewRepresentable {
         web.uiDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
         web.isOpaque = false
-        web.backgroundColor = UIColor(red: 0.039, green: 0.043, blue: 0.059, alpha: 1)
+        // Whatever the launch screen just showed, so there is no flash between
+        // the two. The page corrects it the moment it reports its theme.
+        web.backgroundColor = Shell.shared.background
         web.scrollView.backgroundColor = web.backgroundColor
         // A web app pretending to be an app should not rubber-band at the top.
         web.scrollView.bounces = false
@@ -162,6 +164,8 @@ struct WebHost: UIViewRepresentable {
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage,
                                    replyHandler: @escaping (Any?, String?) -> Void) {
+            // WKScriptMessage.webView is optional, so this one is too.
+            let host = message.webView ?? self.web
             guard let body = message.body as? [String: Any],
                   let call = body["call"] as? String else {
                 return replyHandler(nil, "a call needs a name")
@@ -185,6 +189,17 @@ struct WebHost: UIViewRepresentable {
                         let days = (args["days"] as? Int) ?? 7
                         let samples = try await HealthBridge.shared.read(days: max(1, min(days, 400)))
                         replyHandler(["samples": samples], nil)
+
+                    case "theme":
+                        // Which of the six themes is showing, so the status
+                        // bar and the window behind the web view match it.
+                        Shell.shared.apply(mode: args["mode"] as? String,
+                                           color: args["color"] as? String)
+                        if let c = Shell.color(fromHex: args["color"] as? String ?? "") {
+                            host?.backgroundColor = c
+                            host?.scrollView.backgroundColor = c
+                        }
+                        replyHandler(["ok": true], nil)
 
                     case "log":
                         // The page's own errors, so a blank screen can be

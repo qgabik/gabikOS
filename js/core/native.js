@@ -47,6 +47,17 @@ export async function healthRead(days = 7) {
 }
 
 /** A tap that answers. Silently nothing on the web. */
+/**
+ * Tell the app which theme is showing. Inside the app the status bar sits on
+ * top of the page rather than above it, so it has to be told whether it is
+ * drawing on something light or dark — otherwise the clock is white on white
+ * the moment Daylight or Paper is chosen. Nothing happens in a browser, where
+ * the `theme-color` meta tag does the same job.
+ */
+export function setNativeTheme(mode, color) {
+  try { bridge()?.theme?.(mode, color); } catch { /* not here, never mind */ }
+}
+
 export function haptic(kind = 'light') {
   try { bridge()?.haptic?.(kind); } catch { /* not here, never mind */ }
 }
