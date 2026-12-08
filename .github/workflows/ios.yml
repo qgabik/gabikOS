@@ -96,3 +96,40 @@ jobs:
           path: ios/GabikOS.ipa
           if-no-files-found: error
           retention-days: 90
+
+      # Building is not the same as working. Nobody here owns an iPhone, so
+      # the runner opens the app in the Simulator and photographs it: if the
+      # bundle is wrong, or the page cannot load, this is where it shows.
+      - name: Open it in the Simulator
+        run: |
+          set -euo pipefail
+          cd ios
+          xcodebuild \
+            -project GabikOS.xcodeproj -scheme GabikOS -configuration Release \
+            -sdk iphonesimulator -derivedDataPath build-sim \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+
+          UDID="$(xcrun simctl list devices available -j | python3 ci/pick-simulator.py)"
+          echo "simulator $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build-sim/Build/Products/Release-iphonesimulator/GabikOS.app
+          xcrun simctl launch "$UDID" cz.gabik.gabikos
+          sleep 12
+          xcrun simctl io "$UDID" screenshot launched.png
+          xcrun simctl shutdown "$UDID" || true
+          ls -lh launched.png
+
+      - name: Check it actually drew the app
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pillow
+          python3 ios/ci/check-screenshot.py ios/launched.png
+
+      - name: Upload the screenshot
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GabikOS-launch-screenshot
+          path: ios/launched.png
+          if-no-files-found: warn
