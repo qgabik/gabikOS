@@ -84,7 +84,13 @@ export function render() {
   if (!drawn || !canTransition() || rendering) return draw();
   // A transition freezes the page until the callback returns, so it must only
   // ever wrap synchronous work — draw() is.
-  document.startViewTransition(() => draw());
+  const t = document.startViewTransition(() => draw());
+  // Navigate again before the fade ends and the old one is abandoned, which
+  // rejects its promises. That is the expected course of events, not a fault,
+  // and left alone it reaches the console as an unhandled rejection.
+  t?.ready?.catch?.(() => {});
+  t?.finished?.catch?.(() => {});
+  t?.updateCallbackDone?.catch?.(() => {});
 }
 
 function draw() {

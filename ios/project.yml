@@ -1,0 +1,47 @@
+# Generated into an .xcodeproj by XcodeGen on the build machine.
+# A checked-in .xcodeproj is thousands of lines of unreadable UUIDs; this is
+# the same thing in a form you can actually review.
+#
+#   brew install xcodegen && cd ios && xcodegen generate
+name: GabikOS
+
+options:
+  bundleIdPrefix: cz.gabik
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+targets:
+  GabikOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: GabikOS/Sources
+      - path: GabikOS/Assets.xcassets
+      - path: GabikOS/Resources/bridge.js
+      # A folder reference, so the whole web app keeps its shape inside the
+      # bundle and js/core/store.js is still at js/core/store.js. Filled by
+      # the build from the repository root — never committed twice.
+      - path: GabikOS/Web
+        type: folder
+    info:
+      path: GabikOS/Info.plist
+    entitlements:
+      path: GabikOS/GabikOS.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cz.gabik.gabikos
+        PRODUCT_NAME: GabikOS
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # AltStore re-signs with your own Apple ID, so nothing is signed here.
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGN_STYLE: Manual

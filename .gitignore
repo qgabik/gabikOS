@@ -4,3 +4,7 @@ node_modules/
 *.log
 .vscode/
 .idea/
+ios/GabikOS/Web/*
+!ios/GabikOS/Web/.gitkeep
+ios/*.xcodeproj/
+ios/build/

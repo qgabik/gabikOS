@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Asked for, not assumed. A free Apple ID may not be allowed to grant it,
+       in which case AltStore drops it when it re-signs and the app notices at
+       runtime and falls back to the Shortcut route. Nothing breaks either way. -->
+  <key>com.apple.developer.healthkit</key>
+  <true/>
+  <key>com.apple.developer.healthkit.access</key>
+  <array/>
+</dict>
+</plist>

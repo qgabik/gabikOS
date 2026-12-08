@@ -1,0 +1,124 @@
+import SwiftUI
+import WebKit
+
+/// The whole app: one web view over the bundled copy of GabikOS, with a
+/// message handler behind it that answers questions a web page cannot —
+/// chiefly "what does Health say".
+struct WebHost: UIViewRepresentable {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(BundleScheme(), forURLScheme: BundleScheme.scheme)
+        config.allowsInlineMediaPlayback = true
+        config.websiteDataStore = .default()        // localStorage survives a restart
+
+        // Tell the page it is running inside the app before any of its own
+        // code runs, so Health can be wired up on the first render rather
+        // than after a flash of the "connect your iPhone" card.
+        if let url = Bundle.main.url(forResource: "bridge", withExtension: "js"),
+           let src = try? String(contentsOf: url, encoding: .utf8) {
+            config.userContentController.addUserScript(
+                WKUserScript(source: src, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        config.userContentController.addScriptMessageHandler(
+            context.coordinator, contentWorld: .page, name: "gabikos")
+
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = context.coordinator
+        web.uiDelegate = context.coordinator
+        web.allowsBackForwardNavigationGestures = false
+        web.isOpaque = false
+        web.backgroundColor = UIColor(red: 0.039, green: 0.043, blue: 0.059, alpha: 1)
+        web.scrollView.backgroundColor = web.backgroundColor
+        // A web app pretending to be an app should not rubber-band at the top.
+        web.scrollView.bounces = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 16.4, *) { web.isInspectable = true }
+
+        web.load(URLRequest(url: BundleScheme.start))
+        context.coordinator.web = web
+        return web
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
+        weak var web: WKWebView?
+
+        /// A link to somewhere else belongs in Safari, not inside the app.
+        func webView(_ webView: WKWebView,
+                     decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url else { return decisionHandler(.allow) }
+            if url.scheme == BundleScheme.scheme { return decisionHandler(.allow) }
+            if ["http", "https", "mailto", "tel", "shortcuts"].contains(url.scheme ?? "") {
+                UIApplication.shared.open(url)
+                return decisionHandler(.cancel)
+            }
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView,
+                     createWebViewWith configuration: WKWebViewConfiguration,
+                     for action: WKNavigationAction,
+                     windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = action.request.url { UIApplication.shared.open(url) }
+            return nil
+        }
+
+        // MARK: - What the page can ask for
+
+        func userContentController(_ controller: WKUserContentController,
+                                   didReceive message: WKScriptMessage,
+                                   replyHandler: @escaping (Any?, String?) -> Void) {
+            guard let body = message.body as? [String: Any],
+                  let call = body["call"] as? String else {
+                return replyHandler(nil, "a call needs a name")
+            }
+            let args = body["args"] as? [String: Any] ?? [:]
+
+            Task { @MainActor in
+                do {
+                    switch call {
+                    case "health.available":
+                        replyHandler(["available": HealthBridge.shared.isAvailable], nil)
+
+                    case "health.authorized":
+                        replyHandler(["authorized": HealthBridge.shared.hasBeenAsked], nil)
+
+                    case "health.request":
+                        let granted = try await HealthBridge.shared.requestAccess()
+                        replyHandler(["granted": granted], nil)
+
+                    case "health.read":
+                        let days = (args["days"] as? Int) ?? 7
+                        let samples = try await HealthBridge.shared.read(days: max(1, min(days, 400)))
+                        replyHandler(["samples": samples], nil)
+
+                    case "haptic":
+                        Haptics.tap(args["kind"] as? String ?? "light")
+                        replyHandler(["ok": true], nil)
+
+                    default:
+                        replyHandler(nil, "no such call: \(call)")
+                    }
+                } catch {
+                    replyHandler(nil, error.localizedDescription)
+                }
+            }
+        }
+    }
+}
+
+enum Haptics {
+    @MainActor static func tap(_ kind: String) {
+        switch kind {
+        case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case "error":   UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case "heavy":   UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        default:        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+}

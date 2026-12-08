@@ -14,6 +14,7 @@ import { esc, today, addDaysISO, fmtDate, fmtMins, by, sum, avg, round, pct, plu
         parseISO, download, pickFile, relTime, clockMins, minutesBetween } from '../core/util.js';
 import { lineChart, barChart } from '../core/charts.js';
 import { metricFor, setMetric, sleepMinsOf, stepsReadAt, waterToday, addWater, derive } from '../core/data.js';
+import { isNative, healthAvailable, healthRequest, healthRead } from '../core/native.js';
 
 /* These read and write the day's metrics; they live in core/data.js so the
    dashboard's Water tile does not have to load this whole screen. */
@@ -206,6 +207,29 @@ let pulling = false;
 /** Pick up whatever the phone has posted to the account since last time. */
 export async function syncAppleHealth({ quiet = true } = {}) {
   if (pulling) return null;
+
+  /* Inside the app there is no inbox to check and no Shortcut to run:
+     HealthKit is right there behind the page. */
+  if (isNative()) {
+    pulling = true;
+    try {
+      const samples = await healthRead(14);
+      const res = ingestSamples(samples, 'apple');
+      if (res.days) {
+        store.setSetting('health.linked', true);
+        refreshIf('health', 'dashboard');
+        if (!quiet) toast(`Apple Health · ${plural(res.days, 'day')} updated`, 'ok');
+      } else if (!quiet) {
+        toast(samples.length ? 'Already up to date' : 'Health has nothing for these days', samples.length ? 'ok' : 'warn');
+      }
+      return res;
+    } catch (err) {
+      console.warn('[GabikOS] Health read failed:', err);
+      if (!quiet) toast('Could not read Health', 'bad');
+      return null;
+    } finally { pulling = false; }
+  }
+
   if (!(await cloudReady())) {
     if (!quiet) toast('Sign in first — the cloud route needs your account.', 'warn');
     return null;
@@ -372,8 +396,54 @@ const ring = (value, goal, color, label, sub, display) => {
 const ringNum = n => (n == null ? '—' : n >= 10000 ? Math.round(n / 1000) + 'k'
   : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n)));
 
+/**
+ * Ask Health for permission, then read. Apple shows its own sheet and never
+ * tells the app what was allowed, so the answer is whatever comes back.
+ */
+export async function connectNativeHealth() {
+  if (!isNative()) return;
+  if (!(await healthAvailable())) {
+    toast('This device has no Health data to read', 'warn');
+    return;
+  }
+  await healthRequest();
+  const res = await syncAppleHealth({ quiet: true });
+  store.setSetting('health.linked', true);
+  render();
+  toast(res?.days
+    ? `Apple Health connected · ${plural(res.days, 'day')} read`
+    : 'Connected. Health had nothing to hand over for these days — tick the categories in Health › Sharing if that looks wrong.',
+    res?.days ? 'ok' : 'warn', { duration: res?.days ? 3000 : 7000 });
+}
+
 /** The one-line truth about where today's steps and sleep came from. */
 function bridgeStrip() {
+  /* In the app the whole Shortcut apparatus is beside the point. */
+  if (isNative()) return nativeStrip();
+
+function nativeStrip() {
+  const h = hs();
+  const m = metricFor() || {};
+  const at = stepsReadAt(m);
+  const on = h.linked && (m.src?.steps === 'apple' || m.src?.sleepMins === 'apple' || at);
+  return `<div class="card card--pad mb-4 bridge ${on ? 'is-on' : ''}">
+    <div class="row gap-3 row--wrap">
+      <span class="stat__icon">${icon('heart')}</span>
+      <div class="grow" style="min-width:190px">
+        <h3 style="font-size:0.875rem">${on ? 'Apple Health is connected' : 'Connect Apple Health'}</h3>
+        <p class="dim mt-1" style="font-size:0.78125rem">${on
+          ? `Steps, sleep, weight and workouts come straight from Health${
+              at ? `, read ${esc(relTime(at))}` : ''}. Nothing to set up and nothing to tap each morning.`
+          : 'This app can read your steps and sleep from Health directly — no Shortcut, no key, no setup.'}</p>
+      </div>
+      <div class="row gap-2">
+        <button class="btn btn--sm ${on ? '' : 'btn--primary'}" data-ah-native>
+          ${icon(on ? 'refresh' : 'heart')}${on ? 'Refresh' : 'Allow access'}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
   const h = hs();
   const m = metricFor() || {};
   const auto = m.src?.steps === 'apple' || m.src?.sleepMins === 'apple';
@@ -424,6 +494,11 @@ const copyable = (id, label, value, note = '') => `
   </div>`;
 
 async function openBridge(tab = 'link') {
+  /* Reached from the command palette as well as the Health screen, so the
+     branch belongs here rather than at each caller: in the app there is no
+     Shortcut to set up. */
+  if (isNative()) return connectNativeHealth();
+
   const base = location.origin + location.pathname;
   const link = simpleLink(base);
   let key = null, cloud = false;
@@ -967,6 +1042,7 @@ registerView('health', {
     on(root, 'click', '[data-bed]', () => stampBed());
     on(root, 'click', '[data-wake]', () => stampWake());
     on(root, 'click', '[data-night]', (e, el) => editNight(el.dataset.night || today()));
+    on(root, 'click', '[data-ah-native]', () => connectNativeHealth());
     on(root, 'click', '[data-ah-setup]', () => openBridge());
     on(root, 'click', '[data-ah-run]', () => watchShortcutJump());
     on(root, 'click', '[data-ah-sync]', () => syncAppleHealth({ quiet: false }));

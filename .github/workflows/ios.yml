@@ -1,0 +1,98 @@
+name: Build the iPhone app (.ipa)
+
+# Builds an UNSIGNED .ipa on one of GitHub's macOS machines — free and
+# unlimited for a public repository — because an iOS app can only be
+# compiled on macOS with Xcode. AltStore signs it with your own Apple ID
+# when you install it, so nothing here needs a certificate or a secret.
+#
+# Download it from the run's Artifacts section, then open it with AltStore.
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'js/**'
+      - 'styles/**'
+      - 'fonts/**'
+      - 'icons/**'
+      - 'index.html'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode on the runner
+        run: |
+          ls /Applications | grep -i '^Xcode' || true
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+          echo "SDKs:" && xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Put the web app inside the app bundle
+        # One source of truth: the site in this repository is the app's UI.
+        # Copied in at build time rather than committed twice.
+        run: |
+          set -euo pipefail
+          DEST=ios/GabikOS/Web
+          rm -rf "$DEST" && mkdir -p "$DEST"
+          cp index.html manifest.webmanifest "$DEST"/
+          cp -R js styles fonts icons "$DEST"/
+          # The service worker is for the website; inside the app every file
+          # is already on the device and a worker would only add a way to go stale.
+          rm -f "$DEST/sw.js"
+          echo "bundled $(find "$DEST" -type f | wc -l | tr -d ' ') files"
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd ios
+          xcodebuild \
+            -project GabikOS.xcodeproj \
+            -scheme GabikOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Wrap it as an .ipa
+        # An .ipa is a zip with the .app inside a folder called Payload.
+        run: |
+          set -euo pipefail
+          cd ios
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
+          test -n "$APP" || { echo "no .app was produced"; exit 1; }
+          echo "built $APP"
+          rm -rf payload && mkdir -p payload/Payload
+          cp -R "$APP" payload/Payload/
+          # Sanity: the web app has to be in there, or the thing opens blank.
+          test -f "payload/Payload/$(basename "$APP")/Web/index.html" \
+            || { echo "the bundle has no Web/index.html"; exit 1; }
+          test -f "payload/Payload/$(basename "$APP")/Web/js/main.js" \
+            || { echo "the bundle has no Web/js/main.js"; exit 1; }
+          cd payload && zip -qry ../GabikOS.ipa Payload
+          cd .. && ls -lh GabikOS.ipa
+
+      - name: Upload it
+        uses: actions/upload-artifact@v4
+        with:
+          name: GabikOS-ipa
+          path: ios/GabikOS.ipa
+          if-no-files-found: error
+          retention-days: 90

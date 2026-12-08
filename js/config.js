@@ -12,7 +12,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 /** Bumped with each release, so a screenshot says which copy is running. */
-export const BUILD = '2026-10-25 · 22';
+export const BUILD = '2026-12-08 · 23';
 
 export const DEFAULT_SUPABASE = {
   url: 'https://meuwvywebbvwaprumshm.supabase.co',
