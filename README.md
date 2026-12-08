@@ -381,6 +381,7 @@ tools/
   check-layout.mjs      every screen at 393px and 320px, and every control under a thumb
   check-forms.mjs       every field of every form, typed in and read back out
   check-native.mjs      what only the iPhone app does: the notch, and the taps
+  check-sleep.mjs       a night of Health samples, added up the way the app does
 ```
 
 Worth running before pushing:
@@ -391,6 +392,7 @@ npx eslint .                    # undefined names, dead code — no build step m
 node tools/check-layout.mjs     # every screen at 393px and 320px, every control under a thumb
 node tools/check-forms.mjs      # every field of every form, typed in and read back out
 node tools/check-native.mjs      # the app clears the notch, knows its theme, and a toast is felt
+node tools/check-sleep.mjs       # nights add up: naps, stages, two apps recording one night
 GABIKOS_NATIVE=1 node tools/check-layout.mjs   # the same screens as the app sees them
 ```
 

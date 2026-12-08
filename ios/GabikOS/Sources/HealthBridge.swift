@@ -167,24 +167,41 @@ final class HealthBridge {
             store.execute(q)
         }
 
-        // Split into blocks: a gap of more than three hours starts a new night.
+        // Blocks, split on a gap of more than three hours. The gap is measured
+        // against the furthest point slept to so far rather than the previous
+        // sample's end: samples from two sources overlap, and one lying wholly
+        // inside another must not read as a gap.
         var blocks: [[HKCategorySample]] = []
+        var reach = Date.distantPast
         for s in samples where asleep.contains(s.value) {
-            if let last = blocks.last?.last, s.startDate.timeIntervalSince(last.endDate) <= 3 * 3600 {
+            if !blocks.isEmpty, s.startDate.timeIntervalSince(reach) <= 3 * 3600 {
                 blocks[blocks.count - 1].append(s)
+                reach = max(reach, s.endDate)
             } else {
                 blocks.append([s])
+                reach = s.endDate
             }
         }
 
         var best: [String: Night] = [:]
         for block in blocks {
-            guard let first = block.first, let last = block.last else { continue }
-            let minutes = Int(block.reduce(0) { $0 + $1.endDate.timeIntervalSince($1.startDate) } / 60)
-            guard minutes > 0 else { continue }
-            let key = Self.isoDay.string(from: last.endDate)
+            // A Watch and a sleep app recording the same night overlap almost
+            // completely, and plenty of people have both. Added up, that is
+            // twice the sleep — fifteen hours for a normal night. Merge the
+            // intervals before measuring them.
+            var merged: [(start: Date, end: Date)] = []
+            for s in block {
+                if let last = merged.last, s.startDate <= last.end {
+                    merged[merged.count - 1].end = max(last.end, s.endDate)
+                } else {
+                    merged.append((start: s.startDate, end: s.endDate))
+                }
+            }
+            let minutes = Int(merged.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) } / 60)
+            guard minutes > 0, let bed = merged.first?.start, let wake = merged.last?.end else { continue }
+            let key = Self.isoDay.string(from: wake)
             if let existing = best[key], existing.minutes >= minutes { continue }
-            best[key] = Night(start: first.startDate, end: last.endDate, minutes: minutes)
+            best[key] = Night(start: bed, end: wake, minutes: minutes)
         }
         return best
     }
