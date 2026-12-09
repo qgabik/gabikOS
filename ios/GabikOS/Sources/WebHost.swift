@@ -70,7 +70,7 @@ struct WebHost: UIViewRepresentable {
                 let text = (result as? String) ?? ""
                 if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     NSLog("GabikOS-render: %@", text)
-                    Self.reportInsets(webView)
+                    Self.reportInsets(webView, triesLeft: 20)
                     return
                 }
                 guard triesLeft > 0 else {
@@ -94,7 +94,7 @@ struct WebHost: UIViewRepresentable {
         /// reports display-mode: browser, so the rules a home-screen install
         /// would get are skipped. A zero here means the header is sitting
         /// under the clock.
-        private static func reportInsets(_ webView: WKWebView) {
+        private static func reportInsets(_ webView: WKWebView, triesLeft: Int) {
             let js = """
             (() => {
               const bar = document.querySelector('.topbar');
@@ -104,7 +104,17 @@ struct WebHost: UIViewRepresentable {
             })()
             """
             webView.evaluateJavaScript(js) { result, _ in
-                NSLog("GabikOS-inset: %@", (result as? String) ?? "unknown")
+                let text = (result as? String) ?? "unknown"
+                // On a cold launch the web view can be drawn before the window
+                // has handed it its safe area, so the first reading is 0 and
+                // then jumps. Report where it settles, not the instant before.
+                if triesLeft > 0, text.contains("top=0px") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        reportInsets(webView, triesLeft: triesLeft - 1)
+                    }
+                    return
+                }
+                NSLog("GabikOS-inset: %@", text)
             }
         }
 
