@@ -406,7 +406,20 @@ export async function connectNativeHealth() {
     toast('This device has no Health data to read', 'warn');
     return;
   }
-  await healthRequest();
+  /* iOS reports success here even if you then allow nothing, so a false means
+     it would not let the app ask at all. The likeliest reason is the one thing
+     a free Apple ID may not be permitted to grant — in which case saying
+     "tick the categories in Health" would send you looking in the wrong
+     place, and marking this as connected would be a lie. */
+  if (!(await healthRequest())) {
+    store.setSetting('health.linked', false);
+    render();
+    toast('iOS would not let the app ask for Health. If it was signed with a free Apple ID, '
+      + 'that is the most likely reason — the Shortcut route below still works.',
+      'warn', { duration: 9000 });
+    return;
+  }
+
   const res = await syncAppleHealth({ quiet: true });
   store.setSetting('health.linked', true);
   render();

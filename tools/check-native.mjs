@@ -22,7 +22,15 @@
       that wrong and the clock is white on white the moment one of the two
       light themes is picked. Checked on boot and across a theme change.
 
-   3. Do the taps reach the bridge?
+   3. Does the Health screen tell the truth when iOS says no?
+      Whether a free Apple ID may grant the HealthKit entitlement is the one
+      thing about this app that cannot be settled without a phone. So the
+      path where iOS refuses matters as much as the one where it agrees: it
+      must not claim to be connected, and it must not send you looking in
+      Health's own settings for a permission the app was never allowed to
+      ask for.
+
+   4. Do the taps reach the bridge?
       Inside the app a toast is also felt. This stands a stub in for
       window.GabikNative and checks that checking a task off and
       completing a habit each send exactly one tap — and that a browser
@@ -90,11 +98,12 @@ async function open({ native, width, height, seed }) {
     await ctx.addInitScript(() => {
       window.__taps = [];
       window.__themes = [];
+      window.__health = window.__health || 'refused';
       window.GabikNative = Object.freeze({
         platform: 'ios', version: 1,
         health: Object.freeze({
-          available: () => Promise.resolve(false),
-          request: () => Promise.resolve(false),
+          available: () => Promise.resolve(window.__health !== 'absent'),
+          request: () => Promise.resolve(window.__health === 'granted'),
           read: () => Promise.resolve([]),
         }),
         haptic: (kind) => { window.__taps.push(kind); return Promise.resolve(); },
@@ -182,7 +191,46 @@ const want = (what, got, expected) => {
   await app.ctx.close();
 }
 
-/* ─── 3. the taps ─── */
+/* ─── 3. Health, when iOS refuses ─── */
+{
+  for (const [outcome, expect] of [
+    ['refused', /would not let the app ask/i],
+    ['absent',  /no Health data/i],
+    ['granted', /connected/i],
+  ]) {
+    const app = await open({ native: true, width: 390, height: 844 });
+    await app.ctx.addInitScript(([o]) => { window.__health = o; }, [outcome]);
+    await app.page.goto(`${URL_}#/health`, { waitUntil: 'load' });
+    await app.page.waitForTimeout(1500);
+    const said = await app.page.evaluate(async (o) => {
+      window.__health = o;                                  // the page is already up
+      const { connectNativeHealth } = await import('./js/apps/health.js');
+      await connectNativeHealth();
+      await new Promise(r => setTimeout(r, 400));
+      return {
+        toast: [...document.querySelectorAll('.toast')].map(n => n.innerText).join(' | '),
+        // Where the app itself looks: setSetting('health.linked') splits on the
+        // dot, so the flag lives at settings().health.linked and reading it as
+        // a flat key returns null for every outcome — a check that cannot fail.
+        linked: (await import('./js/core/store.js')).settings().health?.linked ?? null,
+      };
+    }, outcome);
+
+    if (!expect.test(said.toast)) {
+      problems.push(`Health "${outcome}": expected something matching ${expect}, said ${JSON.stringify(said.toast)}`);
+    } else if (outcome !== 'granted' && said.linked === true) {
+      problems.push(`Health "${outcome}": claimed to be connected when it is not`);
+    } else if (outcome === 'granted' && said.linked !== true) {
+      problems.push(`Health "granted": did not record the connection (linked=${said.linked}), `
+        + 'so the refusal cases above prove nothing');
+    } else {
+      console.log(`  health    iOS ${outcome.padEnd(8)} -> ${JSON.stringify(said.toast.slice(0, 64))} linked=${said.linked}`);
+    }
+    await app.ctx.close();
+  }
+}
+
+/* ─── 4. the taps ─── */
 {
   const seed = JSON.stringify({
     profile: { name: 'Gabik', tagline: '', onboarded: true },

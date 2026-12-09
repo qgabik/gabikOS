@@ -166,9 +166,12 @@ Apple's own sheet, and that is the whole setup — no Shortcut, no key, no URL, 
 It reads steps, sleep, weight, resting heart rate, active energy and exercise minutes, fourteen days
 at a time, and **never writes anything back**.
 
-One honest caveat: a free Apple ID may not be permitted to grant the HealthKit entitlement. The app
-asks for it, and if signing strips it, it notices at runtime and says so rather than breaking — the
-Shortcut route in the section below still works as a fallback.
+One honest caveat: a free Apple ID may not be permitted to grant the HealthKit entitlement. I could
+not settle that without a phone, so the app is built for the possibility — if iOS will not let it ask,
+it says exactly that, points you at the Shortcut route below, and does not record itself as connected.
+What it will not do is blame Health's own sharing settings for a permission it was never allowed to
+request. All three outcomes — granted, refused, no Health on the device — are covered by
+`tools/check-native.mjs`.
 
 ### How a build proves itself
 
