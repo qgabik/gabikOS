@@ -25,12 +25,16 @@ targets:
       # the build from the repository root — never committed twice.
       - path: GabikOS/Web
         type: folder
-    info:
-      path: GabikOS/Info.plist
+    # NOT `info:` — that key means "generate an Info.plist here", and with no
+    # properties under it XcodeGen writes a default one straight over the file,
+    # which is how three builds shipped without the Health usage string that
+    # iOS requires before an app may even ask for HealthKit. Pointing the build
+    # setting at the file instead uses it as written.
     entitlements:
       path: GabikOS/GabikOS.entitlements
     settings:
       base:
+        INFOPLIST_FILE: GabikOS/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: cz.gabik.gabikos
         PRODUCT_NAME: GabikOS
         MARKETING_VERSION: "1.0"

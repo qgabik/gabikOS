@@ -173,8 +173,12 @@ Shortcut route in the section below still works as a fallback.
 ### How a build proves itself
 
 Nobody on the building side of this repository owns an iPhone, so the macOS
-runner does more than compile. After producing the `.ipa` it installs the app in
-the Simulator and:
+runner does more than compile. First it checks the built bundle still has the
+`Info.plist` from this repository — the project generator will write its own
+over the top given the chance, and an app with no `NSHealthShareUsageDescription`
+does not fail to read Health, it *crashes* the moment it asks, which is not a
+thing to find out on your own phone. Then it installs the app in the Simulator
+and:
 
 - **launches it and waits for the app to draw**, then reads back the text that is
   actually on screen — a screenshot only proves that pixels changed;
@@ -194,7 +198,7 @@ the Simulator and:
   themes are light, and a status bar stuck on white text would put the clock
   and the battery on near-white.
 
-The `.ipa` is only published if all four pass. The launch screenshot is uploaded
+The `.ipa` is only published if every one of them passes. The launch screenshot is uploaded
 either way, so there is something to look at when it does not. Whatever the page
 throws goes to the system log as well, which is the only way to find out why a
 screen stayed blank — there is no console to open on a phone.

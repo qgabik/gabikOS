@@ -63,6 +63,33 @@ jobs:
             ONLY_ACTIVE_ARCH=NO \
             build
 
+      - name: Check the app kept its own Info.plist
+        # A build tool that generates an Info.plist will happily generate one
+        # over the top of yours. Without NSHealthShareUsageDescription iOS
+        # throws the moment the app asks for HealthKit — not an error Swift can
+        # catch, a crash — and HealthKit is the entire reason this app exists.
+        # Without UILaunchScreen a modern iPhone can run the app letterboxed.
+        run: |
+          set -euo pipefail
+          cd ios
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
+          test -n "$APP" || { echo "no .app to inspect"; exit 1; }
+          MISSING=""
+          KEYS="NSHealthShareUsageDescription NSHealthUpdateUsageDescription
+          UILaunchScreen LSRequiresIPhoneOS UISupportedInterfaceOrientations"
+          for key in $KEYS; do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$APP/Info.plist" >/dev/null 2>&1 \
+              || MISSING="$MISSING $key"
+          done
+          if [ -n "$MISSING" ]; then
+            echo "the built app's Info.plist is missing:$MISSING"
+            echo "— it is not the one in the repository. What it does have:"
+            /usr/libexec/PlistBuddy -c "Print" "$APP/Info.plist" | head -40
+            exit 1
+          fi
+          echo "the app shipped with its own Info.plist:"
+          /usr/libexec/PlistBuddy -c "Print :NSHealthShareUsageDescription" "$APP/Info.plist"
+
       - name: Wrap it as an .ipa
         # An .ipa is a zip with the .app inside a folder called Payload.
         run: |
